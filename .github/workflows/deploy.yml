@@ -1,0 +1,58 @@
+name: Test and deploy
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: softside-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: docker build -t softside:test .
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build release on CI
+        run: |
+          docker build --platform linux/amd64 -t softside:${{ github.sha }} .
+          docker save softside:${{ github.sha }} | gzip > softside.tar.gz
+      - name: Install release on the droplet
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh "deploy@$HOST" 'install -m 700 -d ~/softside'
+          scp softside.tar.gz deploy/compose.yaml "deploy@$HOST:softside/"
+          ssh "deploy@$HOST" bash -s -- "${{ github.sha }}" <<'REMOTE'
+          set -euo pipefail
+          cd ~/softside
+          test -s .env
+          # Refuse to start the public app until the imported schema is present.
+          docker load < softside.tar.gz
+          export SOFTSIDE_IMAGE="softside:$1"
+          docker compose up -d --wait --wait-timeout 90 db
+          test "$(docker compose exec -T db psql -U softside -d softside -Atqc "SELECT to_regclass('public.list_members') IS NOT NULL")" = t
+          docker compose up -d --wait --wait-timeout 90 web
+          docker compose exec -T web wget -q -O /dev/null http://127.0.0.1:8080/
+          rm -f softside.tar.gz
+          REMOTE

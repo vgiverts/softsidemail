@@ -1,0 +1,47 @@
+name: softside
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    command: [postgres, -c, shared_buffers=24MB, -c, max_connections=15]
+    environment:
+      POSTGRES_DB: softside
+      POSTGRES_USER: softside
+      POSTGRES_PASSWORD: ${SOFTSIDE_DB_PASSWORD:?required}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks: [default]
+    healthcheck:
+      test: [CMD, pg_isready, -U, softside, -d, softside]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  web:
+    image: ${SOFTSIDE_IMAGE:?required}
+    restart: unless-stopped
+    mem_limit: 64m
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SOFTSIDE_DB_PASSWORD: ${SOFTSIDE_DB_PASSWORD:?required}
+      SOFTSIDE_DB: softside
+      SOFTSIDE_DB_USER: softside
+      SOFTSIDE_DB_ADDRESS: db:5432
+      GOMEMLIMIT: 48MiB
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      default:
+      caddy:
+        aliases: [softside-web]
+networks:
+  caddy:
+    external: true
+    name: tantric-inquiry_default
+volumes:
+  postgres:

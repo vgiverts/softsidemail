@@ -91,7 +91,7 @@ func GenerateTrackingLink(w http.ResponseWriter, r *http.Request) {
 		curUrl, err := ctx.TryToCreateShortTrackedUrl(targetUrl, 0)
 
 		if err != nil {
-			panic(fmt.Errorf("Failed to generate tracking url for link: %s, err: $v", targetUrl, err))
+			fmt.Printf("Failed to generate tracking url for link: %s, err: %v\n", targetUrl, err)
 			http.Error(w, "Something went wrong generating the link.", http.StatusInternalServerError)
 			return
 		}

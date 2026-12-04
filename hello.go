@@ -2,9 +2,11 @@ package main
 
 import (
 	"fmt"
-	"net/http"
-	"softside/softmail"
 	"io/ioutil"
+	"log"
+	"net/http"
+	"os"
+	"softside/softmail"
 )
 
 func main() {
@@ -13,8 +15,14 @@ func main() {
 
 func runService() {
 
-	// Start processing SQS messages from SES in the background
-	go softmail.StartSqs()
+	// Run only one production consumer during migration and keep CI isolated from SQS.
+	if os.Getenv("SOFTSIDE_SQS_ENABLED") != "false" {
+		go func() {
+			if err := softmail.StartSqs(); err != nil {
+				log.Printf("Start SQS: %v", err)
+			}
+		}()
+	}
 
 	http.HandleFunc("/yes-please/", softmail.Resubscribe)
 	http.HandleFunc("/bye/", softmail.Unsubscribe)
@@ -24,7 +32,7 @@ func runService() {
 	http.HandleFunc("/ping", softmail.TrackTimeOnPage)
 	http.HandleFunc("/lkdcnt", getLinkedInCounts)
 	http.HandleFunc("/", softmail.HandleNormalRequest)
-	http.ListenAndServe(":8080", nil)
+	log.Fatal(http.ListenAndServe(":8080", nil))
 }
 
 func HandleFavicon(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +50,7 @@ func getLinkedInCounts(w http.ResponseWriter, r *http.Request) {
 		err = err2
 	}
 
-	if (err != nil) {
+	if err != nil {
 		fmt.Printf("Couldn't obtain linked count for url: %s, error: %v", url, err)
 	}
 }

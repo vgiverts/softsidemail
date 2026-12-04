@@ -3,7 +3,7 @@ package softmail
 import (
 	"io/ioutil"
 	"fmt"
-	"gopkg.in/russross/blackfriday.v2"
+	"github.com/russross/blackfriday/v2"
 	"github.com/sourcegraph/go-ses"
 	"crypto/md5"
 	"hash/fnv"
