@@ -5,7 +5,7 @@ import (
 	htmlTemplate "html/template"
 	"io"
 	"bytes"
-	"github.com/russross/blackfriday/v2"
+	"gopkg.in/russross/blackfriday.v2"
 	"io/ioutil"
 	"sync"
 	"regexp"
